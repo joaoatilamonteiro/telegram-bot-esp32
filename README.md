@@ -41,7 +41,7 @@ telegram_bot/
     ├── escuta.py               Agente do PC (Windows): responde à busca e executa o desligamento
     ├── csi_features.py         Calibração e características (referência do treino)
     ├── modelo_arvore.joblib    Árvore de decisão treinada (movimento / sem movimento)
-    ├── exportar_modelo_h.py    Converte o .joblib em src/modelo_arvore.h
+    ├── converte_joblib.py    Converte o .joblib em src/modelo_arvore.h
     ├── demo_ao_vivo_web.py     LEGADO: painel em Python, só funciona com o firmware antigo (CSV pela serial)
     └── requirements.txt        Dependências Python
 ```
@@ -130,7 +130,7 @@ O treino continua no PC. A ESP32 só executa a árvore.
 2. Converta para C++ (precisa de `numpy`, `scikit-learn` e `joblib`):
 
    ```powershell
-   python python/exportar_modelo_h.py
+   python python/converte_joblib.py
    ```
 
    O script valida a conversão contra o scikit-learn e aborta se divergir ou se a árvore usar outra característica.
