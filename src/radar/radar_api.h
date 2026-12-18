@@ -41,3 +41,5 @@ void radarPedeRecalibracao();               // a task do radar recalibra no prox
 
 // Devolve true uma unica vez por aviso a enviar; extras = picos registrados no cooldown anterior.
 bool radarConsomeAlerta(uint16_t &extras);
+
+void radarPausaTrafego(bool pausar);
