@@ -3,8 +3,8 @@
 #include <ArduinoJson.h>
 #include <math.h>
 #include "painel_web.h"
-#include "radar_api.h"
-#include "radar_decisao.h"
+#include "radar/radar_api.h"
+#include "decisao/radar_decisao.h"
 
 // Servidor sincrono (WebServer, ja vem no framework) rodando numa task propria:
 // continua respondendo mesmo quando o loop() esta bloqueado no Telegram.
