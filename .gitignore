@@ -24,8 +24,14 @@ src/output/
 
 *.log
 src/secrets.h
+src/config/secrets.h
 
 src/teste.py
 src/build/
 src/dist/
 *.spec
+
+# arquivos locais / saidas de build
+python/build/
+arvore.txt
+diferencas.txt
