@@ -43,3 +43,14 @@ stages:
       - ${exportar_h.saida}:
           cache: false
           persist: true
+
+  publicar_hf:
+    cmd: >-
+      hf sync data/csvs_archives hf://buckets/Adomo74/csi-coleta/datasets &&
+      hf buckets cp data/processed/features_janelas.csv hf://buckets/Adomo74/csi-coleta/datasets/features_janelas.csv &&
+      hf sync modelos hf://buckets/Adomo74/csi-coleta/modelos
+    deps:
+      - ${extrair_features.dir_raw}
+      - ${extrair_features.saida}
+      - ${treinar.saida_modelo}
+      - ${exportar_h.saida}

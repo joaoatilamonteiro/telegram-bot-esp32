@@ -129,3 +129,26 @@ stages:
       hash: md5
       md5: bd4246e6a2ea27595f34745290796ec3
       size: 2599
+  publicar_hf:
+    cmd: hf sync data/csvs_archives hf://buckets/Adomo74/csi-coleta/datasets && 
+      hf buckets cp data/processed/features_janelas.csv 
+      hf://buckets/Adomo74/csi-coleta/datasets/features_janelas.csv && hf sync 
+      modelos hf://buckets/Adomo74/csi-coleta/modelos
+    deps:
+    - path: ../src/decisao/modelo_arvore.h
+      hash: md5
+      md5: bd4246e6a2ea27595f34745290796ec3
+      size: 2599
+    - path: data/csvs_archives
+      hash: md5
+      md5: 474da9ad73c9ba22e6819e570687f543.dir
+      size: 417083551
+      nfiles: 2
+    - path: data/processed/features_janelas.csv
+      hash: md5
+      md5: 9cceae28d6d3a208d7f7a0d504daf55b
+      size: 3597254
+    - path: modelos/modelo_arvore.joblib
+      hash: md5
+      md5: 112ae7f0dde41cf70b0b600cd110c41c
+      size: 6731
