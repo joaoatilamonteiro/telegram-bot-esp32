@@ -1,0 +1,18 @@
+{
+  "0": {
+    "janelas": 144030,
+    "pct": 91.88,
+    "osc_p90_media": 1.6148,
+    "energia_media": 1.1155,
+    "ts_unix_min": 1797684080,
+    "ts_unix_max": 1797865659
+  },
+  "1": {
+    "janelas": 12731,
+    "pct": 8.12,
+    "osc_p90_media": 5.5027,
+    "energia_media": 1.7502,
+    "ts_unix_min": 1797691133,
+    "ts_unix_max": 1797865637
+  }
+}

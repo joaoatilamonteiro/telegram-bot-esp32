@@ -1,0 +1,45 @@
+﻿# Caminhos e hiperparâmetros vêm de params.yaml (${...}); não repita caminhos aqui.
+stages:
+  extrair_features:
+    cmd: python scripts/extrair_features.py
+    deps:
+      - scripts/extrair_features.py
+      - ${extrair_features.dir_raw}
+    params:
+      - extrair_features
+    outs:
+      - ${extrair_features.saida}
+
+  treinar:
+    cmd: python scripts/treinar_modelos.py
+    deps:
+      - scripts/treinar_modelos.py
+      - ${extrair_features.saida}
+    params:
+      - treinar
+    outs:
+      - ${treinar.saida_modelo}
+      # pequenos e legíveis: ficam no Git (cache: false), não no cache do DVC
+      - ${treinar.dir_metrics}/comparacao_clustering.csv:
+          cache: false
+      - ${treinar.dir_metrics}/comparacao_destilacao.csv:
+          cache: false
+    metrics:
+      - ${treinar.dir_metrics}/resumo_clusters.json:
+          cache: false
+      - ${treinar.dir_metrics}/metricas_treino.json:
+          cache: false
+
+  exportar_h:
+    cmd: python scripts/converte_joblib.py
+    deps:
+      - scripts/converte_joblib.py
+      - ${treinar.saida_modelo}
+    params:
+      - exportar_h
+    outs:
+      # persist: o DVC NÃO apaga o .h antes de rodar; se o quality gate falhar,
+      # o arquivo anterior continua intacto.
+      - ${exportar_h.saida}:
+          cache: false
+          persist: true

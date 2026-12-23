@@ -1,0 +1,5 @@
+[core]
+    analytics = false
+    remote = armazenamento_local
+['remote "armazenamento_local"']
+    url = C:\dvc-storage

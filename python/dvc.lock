@@ -1,0 +1,131 @@
+schema: '2.0'
+stages:
+  extrair_features:
+    cmd: python scripts/extrair_features.py
+    deps:
+    - path: data/csvs_archives
+      hash: md5
+      md5: 474da9ad73c9ba22e6819e570687f543.dir
+      size: 417083551
+      nfiles: 2
+    - path: scripts/extrair_features.py
+      hash: md5
+      md5: 9d25c9f8f9a7dad61486dd26bdfc2681
+      size: 6688
+    params:
+      params.yaml:
+        extrair_features:
+          dir_raw: data/csvs_archives
+          padrao_csv: csi_parte_*.csv
+          saida: data/processed/features_janelas.csv
+          n_sub: 64
+          min_pkts: 20
+          janela_ms: 1000
+          passo_ms: 500
+          calib_ms: 60000
+          mascara_ms: 5000
+          min_janelas_calib: 15
+          max_janelas:
+    outs:
+    - path: data/processed/features_janelas.csv
+      hash: md5
+      md5: 9cceae28d6d3a208d7f7a0d504daf55b
+      size: 3597254
+  treinar:
+    cmd: python scripts/treinar_modelos.py
+    deps:
+    - path: data/processed/features_janelas.csv
+      hash: md5
+      md5: 9cceae28d6d3a208d7f7a0d504daf55b
+      size: 3597254
+    - path: scripts/treinar_modelos.py
+      hash: md5
+      md5: 45440e0e43777f3a2d406e312d8b20ec
+      size: 9554
+    params:
+      params.yaml:
+        treinar:
+          saida_modelo: modelos/modelo_arvore.joblib
+          dir_metrics: metrics
+          features:
+          - osc_p90
+          - energia
+          random_state: 42
+          n_jobs: -1
+          k_list:
+          - 2
+          - 3
+          - 4
+          n_init: 10
+          min_cluster_pct: 0.05
+          isolation_forest_contaminacoes:
+          - 0.03
+          - 0.05
+          lof_n_neighbors: 20
+          lof_contaminacao: 0.05
+          silhouette_sample_size: 20000
+          n_splits: 5
+          grade:
+            max_depth:
+            - 2
+            - 3
+            - 4
+            - 5
+            min_samples_leaf:
+            - 5
+            - 10
+            - 20
+    outs:
+    - path: metrics/comparacao_clustering.csv
+      hash: md5
+      md5: b606f1319a06f05a178c4c3adc4325c7
+      size: 1664
+    - path: metrics/comparacao_destilacao.csv
+      hash: md5
+      md5: 3ecee74d6beb5a3b61f2ac99dcaa057f
+      size: 649
+    - path: metrics/metricas_treino.json
+      hash: md5
+      md5: 8365fb098d4422bcb9f301cf21c3bf1a
+      size: 338
+    - path: metrics/resumo_clusters.json
+      hash: md5
+      md5: 4e3371349b25b31705f9ad7ac31c539e
+      size: 363
+    - path: modelos/modelo_arvore.joblib
+      hash: md5
+      md5: 112ae7f0dde41cf70b0b600cd110c41c
+      size: 6731
+  exportar_h:
+    cmd: python scripts/converte_joblib.py
+    deps:
+    - path: modelos/modelo_arvore.joblib
+      hash: md5
+      md5: 112ae7f0dde41cf70b0b600cd110c41c
+      size: 6731
+    - path: scripts/converte_joblib.py
+      hash: md5
+      md5: 65fd311ed8e53fd085d2057cf3c14859
+      size: 7106
+    params:
+      params.yaml:
+        exportar_h:
+          saida: ../src/decisao/modelo_arvore.h
+          features_firmware:
+          - osc_p90
+          - energia
+          cv_f1_macro_min: 0.9
+          erro_max: 1e-06
+          n_amostras: 1000
+          seed: 0
+          faixa_osc_p90:
+          - 0.5
+          - 18.0
+          faixa_energia:
+          - 0.2
+          - 9.0
+    outs:
+    - path: ../src/decisao/modelo_arvore.h
+      hash: md5
+      md5: bd4246e6a2ea27595f34745290796ec3
+      size: 2599
