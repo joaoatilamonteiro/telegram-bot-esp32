@@ -12,6 +12,7 @@ __pycache__/
 *.pyc
 *.pyo
 *.pyd
+.ipynb_checkpoints/
 
 *.exe
 *.out
@@ -35,3 +36,26 @@ src/dist/
 python/build/
 arvore.txt
 diferencas.txt
+
+# --- DVC ---
+# NAO ignore "data/" inteiro: o DVC precisa versionar data/raw.dvc no Git.
+# O proprio DVC escreve data/.gitignore (dados brutos) e models/.gitignore (joblib).
+# O cache do DVC (.dvc/cache) ja e ignorado por .dvc/.gitignore (criado pelo dvc init).
+
+# dados processados e modelos locais
+python/data/processed/
+
+# arquivos de mapeamento
+arvore_*.txt
+
+# dados e modelos locais (pipeline Python)
+python/data/raw/
+python/data/processed/
+python/data/baixados.txt
+python/modelos/*.joblib
+
+python/relatorios/funil/features_janelas.csv
+
+python/data/csvs_archives/
+
+python/data/csvs_archives/
