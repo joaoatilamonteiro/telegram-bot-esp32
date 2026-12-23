@@ -32,6 +32,12 @@ static const unsigned long INTERVALO_BOT_MS = 2000;
 // "parar gravacao" pelo Telegram, ao custo de ~2 s de descartes a cada poll.
 static const unsigned long INTERVALO_BOT_GRAVANDO_MS = 0;
 
+// Coleta continua ("gravar csi" sem numero): blocos de BLOCO_CONTINUO_S segundos. Entre um bloco e outro
+// o loop sobe o .bin ao S3 e consulta o Telegram (1 poll); so entao o proximo bloco comeca.
+static const uint32_t BLOCO_CONTINUO_S = 15;
+static bool modoContinuo = false;
+static bool checarBotAntesDoProximoBloco = false;
+
 WiFiClientSecure client;
 WiFiClient tcpClient;
 WiFiUDP udp;
@@ -58,6 +64,9 @@ void logMemoria(const char* etapa) {
                 (unsigned long)ESP.getMaxAllocHeap());
 }
 
+static const uint8_t S3_MAX_TENTATIVAS = 3;
+static const unsigned long S3_BACKOFF_BASE_MS = 2000;
+
 bool enviaArquivoS3Seguro(const char* localPath, const char* remotePath) {
   // 1. Fecha o TLS do Telegram para liberar RAM
   client.stop();
@@ -65,9 +74,34 @@ bool enviaArquivoS3Seguro(const char* localPath, const char* remotePath) {
   radarPausaTrafego(true);
   delay(150);
 
-  logMemoria("PRE-UPLOAD");
-  bool ok = enviarArquivoParaS3(localPath, remotePath);
-  logMemoria("POS-UPLOAD");
+  bool ok = false;
+  for (uint8_t tentativa = 1; tentativa <= S3_MAX_TENTATIVAS; tentativa++) {
+    if (WiFi.status() != WL_CONNECTED) {
+      Serial.printf("[S3] Wi-Fi desconectado antes da tentativa %u/%u. Aguardando...\n",
+                    tentativa, S3_MAX_TENTATIVAS);
+      delay(S3_BACKOFF_BASE_MS);
+      if (WiFi.status() != WL_CONNECTED) {
+        continue;
+      }
+    }
+
+    Serial.printf("[S3] Upload tentativa %u/%u -> %s\n",
+                  tentativa, S3_MAX_TENTATIVAS, remotePath);
+    logMemoria("PRE-UPLOAD");
+    ok = enviarArquivoParaS3(localPath, remotePath);
+    logMemoria("POS-UPLOAD");
+
+    if (ok) {
+      break;
+    }
+
+    if (tentativa < S3_MAX_TENTATIVAS) {
+      unsigned long esperaMs = S3_BACKOFF_BASE_MS * tentativa;
+      Serial.printf("[S3] Falha na tentativa %u/%u. Nova tentativa em %lu ms...\n",
+                    tentativa, S3_MAX_TENTATIVAS, esperaMs);
+      delay(esperaMs);
+    }
+  }
 
   // 3. Religa o tráfego do radar
   radarPausaTrafego(false);
@@ -182,7 +216,7 @@ void gerencia_mensagem(int numero_mensagens) {
       continue;
     }
 
-    if (texto == "start") {
+    if (texto == "start" || texto == "iniciar") {
       String hello_world = "Olá " + nome_remetente + "\n";
       hello_world += "🟢 ligar computador\n";
       hello_world += "🔴 desligar computador\n";
@@ -190,16 +224,25 @@ void gerencia_mensagem(int numero_mensagens) {
       hello_world += "🛡️ ativar radar\n";
       hello_world += "🛌 desativar radar\n";
       hello_world += "🔄 recalibrar radar\n";
+      hello_world += "🎙️ gravar csi (contínuo, blocos de " + String(BLOCO_CONTINUO_S) + " s enviados ao S3)\n";
+      hello_world += "🎙️ gravar csi 60 (uma vez, 5 a 300 s)\n";
+      hello_world += "🛑 parar gravacao\n";
+      hello_world += "☁️ teste s3\n";
 
       bot.sendMessage(chatID, hello_world, "");
     }
     else if (texto.startsWith("gravar csi")) {
       uint32_t segundos = 60;
+      bool continuo = true;            // sem numero => coleta continua em blocos
       int espaco = texto.lastIndexOf(' ');
       if (espaco > 6) {
         int val = texto.substring(espaco + 1).toInt();
-        if (val >= 5 && val <= 300) segundos = val;
+        if (val > 0) {                 // com numero => grava uma vez (limitado a 5..300 s)
+          continuo = false;
+          segundos = (val < 5) ? 5 : (val > 300 ? 300 : val);
+        }
       }
+      if (continuo) segundos = BLOCO_CONTINUO_S;
       // ~45 pacotes/s no pior caso; margem de 16 KB para o LittleFS.
       size_t livreFs = LittleFS.totalBytes() - LittleFS.usedBytes();
       size_t porSeg = sizeof(PacoteCSIBinario) * 45;
@@ -212,18 +255,33 @@ void gerencia_mensagem(int numero_mensagens) {
         bot.sendMessage(chatID, m, "");
       } else {
         // Avisa ANTES de iniciar: sendMessage() faz TLS (1-2 s) e, com a gravacao ligada, o buffer estouraria.
-        String aviso = "🎙️ Gravando CSI por " + String(segundos) + "s. Ao final envio automaticamente para o S3.";
-        if (INTERVALO_BOT_GRAVANDO_MS == 0) aviso += "\nO bot fica mudo durante a gravação (para parar antes: 'p' no Serial).";
+        String aviso;
+        if (continuo) {
+          aviso = "🎙️ Coleta contínua: blocos de " + String(segundos) + "s, cada um enviado ao S3.\n"
+                  "Só aviso se algum envio falhar. O bot só responde entre os blocos: "
+                  "'parar gravacao' (fica na fila até o fim do bloco) ou 'p' no Serial.";
+        } else {
+          aviso = "🎙️ Gravando CSI por " + String(segundos) + "s. Ao final envio automaticamente para o S3.";
+          if (INTERVALO_BOT_GRAVANDO_MS == 0) aviso += "\nO bot fica mudo durante a gravação (para parar antes: 'p' no Serial).";
+        }
         bot.sendMessage(chatID, aviso, "");
+        modoContinuo = continuo;
+        checarBotAntesDoProximoBloco = false;
         if (!gravadorIniciar(segundos, "/csi_coleta.bin")) {
+          modoContinuo = false;
           bot.sendMessage(chatID, "Não foi possível iniciar (já existe uma gravação ativa ou falha no LittleFS; veja [GRAV] no Serial).", "");
         }
       }
     }
     else if (texto.indexOf("parar gravacao") != -1 || texto.indexOf("parar gravação") != -1) {
+      bool eraContinuo = modoContinuo;
+      modoContinuo = false;            // desliga o modo continuo mesmo na janela entre dois blocos
+      checarBotAntesDoProximoBloco = false;
       if (gravadorAtivo()) {
         gravadorParar();
         bot.sendMessage(chatID, "🛑 Encerrando gravação e preparando envio para o S3...", "");
+      } else if (eraContinuo) {
+        bot.sendMessage(chatID, "🛑 Coleta contínua encerrada.", "");
       } else {
         bot.sendMessage(chatID, "Nenhuma gravação ativa no momento.", "");
       }
@@ -275,6 +333,12 @@ void gerencia_mensagem(int numero_mensagens) {
       bot.sendMessage(chatID, "🛌 Radar DESARMADO. Sistema em modo silencioso.", "");
     }
     else if (texto.indexOf("ativar") != -1 && texto.indexOf("radar") != -1) {
+      if (modoContinuo) {              // devolve o controle ao radar
+        modoContinuo = false;
+        checarBotAntesDoProximoBloco = false;
+        if (gravadorAtivo()) gravadorParar();
+        bot.sendMessage(chatID, "🛑 Coleta contínua encerrada para ativar o radar.", "");
+      }
       radarDefineArmado(true);
       String resposta = "🛡️ Radar ARMADO! Avisarei sobre movimentos.";
       EstadoRadar s;
@@ -290,7 +354,9 @@ void gerencia_mensagem(int numero_mensagens) {
       } else {
         bot.sendMessage(chatID, "Sem resposta do computador", "");
       }
-      bot.sendMessage(chatID, monta_status_radar(), "");
+      bot.sendMessage(chatID, monta_status_radar() +
+                      "\n💾 LittleFS livre: " + String((unsigned long)((LittleFS.totalBytes() - LittleFS.usedBytes()) / 1024)) + " KB" +
+                      "\n🎙️ Coleta contínua: " + (modoContinuo ? "ligada" : "desligada"), "");
     }
     else if (texto.indexOf("desligar") != -1 && texto.indexOf("computador") != -1) {
       bot.sendMessage(chatID, "Procurando o computador na rede...", "");
@@ -605,9 +671,16 @@ void loop() {
   if (Serial.available()) {
     char c = Serial.read();
     if (c == 'd' || c == 'D') diagnosticaTelegram();
-    else if ((c == 'p' || c == 'P') && gravadorAtivo()) {
-      gravadorParar();
-      Serial.println("[GRAV] Parada pedida pelo Serial.");
+    else if (c == 'p' || c == 'P') {
+      bool eraContinuo = modoContinuo;
+      modoContinuo = false;            // 'p' encerra a sequencia inteira, nao so o bloco atual
+      checarBotAntesDoProximoBloco = false;
+      if (gravadorAtivo()) {
+        gravadorParar();
+        Serial.println("[GRAV] Parada pedida pelo Serial.");
+      } else if (eraContinuo) {
+        Serial.println("[GRAV] Coleta continua encerrada pelo Serial.");
+      }
     }
   }
 
@@ -622,13 +695,24 @@ void loop() {
     if (ok) {
       Serial.printf("[GRAV] Enviado ao S3: %s (%lu bytes)\n", remoto, (unsigned long)tamBytes);
       LittleFS.remove("/csi_coleta.bin");
-      bot.sendMessage(chatID,
-        "✅ Coleta enviada ao S3!\n"
-        "Pacotes: " + String(pkts) + "\n"
-        "Descartes: " + String(desc) + "\n"
-        "Tamanho: " + String(tamBytes) + " bytes\n"
-        "Arquivo: " + String(remoto), "");
+      if (modoContinuo) {
+        // nao inunda o Telegram a cada bloco; o proximo bloco so comeca depois de 1 poll do bot
+        Serial.printf("[GRAV] Bloco continuo ok: %lu pacotes, %lu descartes\n", (unsigned long)pkts, (unsigned long)desc);
+        checarBotAntesDoProximoBloco = true;
+      } else {
+        bot.sendMessage(chatID,
+          "✅ Coleta enviada ao S3!\n"
+          "Pacotes: " + String(pkts) + "\n"
+          "Descartes: " + String(desc) + "\n"
+          "Tamanho: " + String(tamBytes) + " bytes\n"
+          "Arquivo: " + String(remoto), "");
+      }
     } else {
+      if (modoContinuo) {              // preserva o arquivo que falhou: para a sequencia para investigar
+        modoContinuo = false;
+        checarBotAntesDoProximoBloco = false;
+        Serial.println("[GRAV] Coleta continua interrompida: bloco nao enviado (arquivo mantido no LittleFS).");
+      }
       bot.sendMessage(chatID,
         (tamBytes == 0 ? String("⚠️ Gravação vazia: o LittleFS não gravou os dados (veja [GRAV] e [FS] no Serial). Nada foi enviado.") : "❌ Coleta salva no LittleFS (" + String(tamBytes) + " bytes), mas falhou o envio ao S3. Veja o Serial Monitor."), "");
     }
@@ -709,6 +793,22 @@ void loop() {
       gerencia_mensagem(conta_nova_mensagem);
       if (gravadorAtivo() && INTERVALO_BOT_GRAVANDO_MS == 0) break;   // nao faz outro poll TLS com a gravacao ligada
       conta_nova_mensagem = buscaAtualizacoes(bot.last_message_received + 1);
+    }
+    // Coleta continua: depois do poll (e se nenhum comando a desligou) abre o proximo bloco.
+    if (checarBotAntesDoProximoBloco) {
+      checarBotAntesDoProximoBloco = false;
+      if (modoContinuo && !gravadorAtivo()) {
+        size_t livreFs = LittleFS.totalBytes() - LittleFS.usedBytes();
+        size_t precisa = (size_t)BLOCO_CONTINUO_S * sizeof(PacoteCSIBinario) * 45 + 16384;
+        if (livreFs < precisa) {
+          modoContinuo = false;
+          bot.sendMessage(chatID, "⚠️ Coleta contínua encerrada: LittleFS com pouco espaço (" +
+                          String((unsigned long)(livreFs / 1024)) + " KB livres).", "");
+        } else if (!gravadorIniciar(BLOCO_CONTINUO_S, "/csi_coleta.bin")) {
+          modoContinuo = false;
+          bot.sendMessage(chatID, "⚠️ Coleta contínua encerrada: não foi possível iniciar o próximo bloco (veja [GRAV] no Serial).", "");
+        }
+      }
     }
     radarTls(false);
     proximoPollBot = millis() + (gravadorAtivo() ? INTERVALO_BOT_GRAVANDO_MS : INTERVALO_BOT_MS);
