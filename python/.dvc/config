@@ -1,0 +1,9 @@
+[core]
+    analytics = false
+    remote = hf-bucket
+['remote "armazenamento_local"']
+    url = C:\dvc-storage
+['remote "hf-bucket"']
+    url = s3://csi-coleta/dvc-store
+    endpointurl = https://adomo74.s3.hf.co
+    region = us-east-1

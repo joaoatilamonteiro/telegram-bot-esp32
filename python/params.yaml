@@ -1,0 +1,51 @@
+﻿# Hiperparâmetros e caminhos do pipeline (caminhos relativos à pasta python/).
+# Altere aqui e rode `dvc repro`; nenhum script precisa ser editado.
+
+extrair_features:
+  dir_raw: data/csvs_archives                          # CSVs brutos (rastreados pelo DVC)
+  padrao_csv: "csi_parte_*.csv"
+  saida: data/processed/features_janelas.csv
+  # ATENÇÃO: espelham src/decisao/radar_features.h (firmware). Mudar aqui muda as features,
+  # mas o firmware só acompanha se o .h for alterado igual.
+  n_sub: 64                  # subportadoras (pares imag/real => d0..d127)
+  min_pkts: 20               # mínimo de pacotes por janela
+  janela_ms: 1000
+  passo_ms: 500
+  calib_ms: 60000            # calibração (baseline) nos primeiros 60 s
+  mascara_ms: 5000           # máscara de subportadoras nos primeiros 5 s
+  min_janelas_calib: 15
+  max_janelas: null          # inteiro (ex.: 500) para teste rápido; null = tudo
+
+treinar:
+  saida_modelo: modelos/modelo_arvore.joblib
+  dir_metrics: metrics
+  features: [osc_p90, energia]
+  random_state: 42
+  n_jobs: -1                 # GridSearchCV
+  # --- benchmark: limpeza + clustering ---
+  k_list: [2, 3, 4]
+  n_init: 10                 # KMeans
+  min_cluster_pct: 0.05      # descarta clusterings com algum cluster < 5% das janelas
+  isolation_forest_contaminacoes: [0.03, 0.05]
+  lof_n_neighbors: 20
+  lof_contaminacao: 0.05
+  # Silhouette exato em ~157 mil janelas é O(n^2) (horas em CPU). Com amostra o valor é
+  # aproximado, mas determinístico (random_state). null = exato (use só com GPU/muito tempo).
+  silhouette_sample_size: 20000
+  # --- destilação para a árvore de decisão ---
+  n_splits: 5                # TimeSeriesSplit
+  grade:
+    max_depth: [2, 3, 4, 5]
+    min_samples_leaf: [5, 10, 20]
+
+exportar_h:
+  saida: ../src/decisao/modelo_arvore.h
+  features_firmware: [osc_p90, energia]   # únicas features que a ESP32 calcula
+  # quality gate (se falhar: exit 1 e o .h anterior NÃO é sobrescrito)
+  cv_f1_macro_min: 0.90
+  erro_max: 1.0e-6
+  # validação do percurso exportado x sklearn
+  n_amostras: 1000
+  seed: 0
+  faixa_osc_p90: [0.5, 18.0]
+  faixa_energia: [0.2, 9.0]
