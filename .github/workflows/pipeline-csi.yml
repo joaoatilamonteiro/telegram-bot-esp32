@@ -1,7 +1,6 @@
 name: Pipeline CSI Mensal (DVC + Hugging Face)
 
 on:
-  # Permite rodar manualmente pela aba Actions quando quiser
   workflow_dispatch:
   # Dispara às 03:00 UTC (00:00 em Fortaleza) nos dias 28 a 31
   schedule:
@@ -21,6 +20,7 @@ jobs:
       - name: Verificar se hoje é o último dia do mês
         id: check_date
         shell: bash
+        working-directory: .
         run: |
           if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
             echo "executar=true" >> "$GITHUB_OUTPUT"
@@ -35,13 +35,13 @@ jobs:
         if: steps.check_date.outputs.executar == 'true'
         uses: actions/checkout@v4
         with:
-          ref: coleta-csi
+          ref: main
 
       - name: Configurar Python
         if: steps.check_date.outputs.executar == 'true'
         uses: actions/setup-python@v5
         with:
-          python-version: "3.11"
+          python-version: "3.12"
           cache: pip
           cache-dependency-path: python/requirements.txt
 
@@ -49,8 +49,7 @@ jobs:
         if: steps.check_date.outputs.executar == 'true'
         run: |
           pip install --upgrade pip
-          pip install -r requirements.txt
-          pip install "dvc[s3]" huggingface_hub
+          pip install -r requirements.txt "dvc[s3]" huggingface_hub
 
       - name: Configurar credenciais do DVC remote (apenas local)
         if: steps.check_date.outputs.executar == 'true'
@@ -100,5 +99,6 @@ jobs:
             echo "Nenhuma mudança para commitar."
           else
             git commit -m "chore(ci): retreino mensal completo (dvc.lock, metricas e modelo_arvore.h)"
-            git push origin coleta-csi
+            git pull --rebase origin main
+            git push origin main
           fi
