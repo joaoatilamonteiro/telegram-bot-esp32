@@ -5,8 +5,8 @@ stages:
     deps:
     - path: data/csvs_archives
       hash: md5
-      md5: 474da9ad73c9ba22e6819e570687f543.dir
-      size: 417083551
+      md5: 4a7bb4bf9d89ce7d0906edb103aa02c4.dir
+      size: 440918284
       nfiles: 2
     - path: scripts/extrair_features.py
       hash: md5
@@ -29,15 +29,15 @@ stages:
     outs:
     - path: data/processed/features_janelas.csv
       hash: md5
-      md5: 9cceae28d6d3a208d7f7a0d504daf55b
-      size: 3597254
+      md5: a526e78390399086f103167d5b186003
+      size: 3749123
   treinar:
     cmd: python scripts/treinar_modelos.py
     deps:
     - path: data/processed/features_janelas.csv
       hash: md5
-      md5: 9cceae28d6d3a208d7f7a0d504daf55b
-      size: 3597254
+      md5: a526e78390399086f103167d5b186003
+      size: 3749123
     - path: scripts/treinar_modelos.py
       hash: md5
       md5: 45440e0e43777f3a2d406e312d8b20ec
@@ -78,31 +78,31 @@ stages:
     outs:
     - path: metrics/comparacao_clustering.csv
       hash: md5
-      md5: b606f1319a06f05a178c4c3adc4325c7
-      size: 1664
+      md5: 785881eaee754b6df2f4eb642cf0aae2
+      size: 1638
     - path: metrics/comparacao_destilacao.csv
       hash: md5
-      md5: 3ecee74d6beb5a3b61f2ac99dcaa057f
-      size: 649
+      md5: 21a9eca64995a856e221cbb15c348bee
+      size: 638
     - path: metrics/metricas_treino.json
       hash: md5
-      md5: 8365fb098d4422bcb9f301cf21c3bf1a
-      size: 338
+      md5: 9861b4f911a5a4d7c219245c968259ed
+      size: 325
     - path: metrics/resumo_clusters.json
       hash: md5
-      md5: 4e3371349b25b31705f9ad7ac31c539e
-      size: 363
+      md5: 590eb992b30d4b716ac2f004442743f6
+      size: 348
     - path: modelos/modelo_arvore.joblib
       hash: md5
-      md5: 112ae7f0dde41cf70b0b600cd110c41c
-      size: 6731
+      md5: 52a782f9f0a2405d3c3c36c7a8b1a685
+      size: 8860
   exportar_h:
     cmd: python scripts/converte_joblib.py
     deps:
     - path: modelos/modelo_arvore.joblib
       hash: md5
-      md5: 112ae7f0dde41cf70b0b600cd110c41c
-      size: 6731
+      md5: 52a782f9f0a2405d3c3c36c7a8b1a685
+      size: 8860
     - path: scripts/converte_joblib.py
       hash: md5
       md5: 65fd311ed8e53fd085d2057cf3c14859
@@ -127,8 +127,8 @@ stages:
     outs:
     - path: ../src/decisao/modelo_arvore.h
       hash: md5
-      md5: bd4246e6a2ea27595f34745290796ec3
-      size: 2599
+      md5: 518456266ed2fbf41dac5b07214c02bf
+      size: 2541
   publicar_hf:
     cmd: hf sync data/csvs_archives hf://buckets/Adomo74/csi-coleta/datasets && 
       hf buckets cp data/processed/features_janelas.csv 
@@ -137,18 +137,18 @@ stages:
     deps:
     - path: ../src/decisao/modelo_arvore.h
       hash: md5
-      md5: bd4246e6a2ea27595f34745290796ec3
-      size: 2599
+      md5: 518456266ed2fbf41dac5b07214c02bf
+      size: 2541
     - path: data/csvs_archives
       hash: md5
-      md5: 474da9ad73c9ba22e6819e570687f543.dir
-      size: 417083551
+      md5: 4a7bb4bf9d89ce7d0906edb103aa02c4.dir
+      size: 440918284
       nfiles: 2
     - path: data/processed/features_janelas.csv
       hash: md5
-      md5: 9cceae28d6d3a208d7f7a0d504daf55b
-      size: 3597254
+      md5: a526e78390399086f103167d5b186003
+      size: 3749123
     - path: modelos/modelo_arvore.joblib
       hash: md5
-      md5: 112ae7f0dde41cf70b0b600cd110c41c
-      size: 6731
+      md5: 52a782f9f0a2405d3c3c36c7a8b1a685
+      size: 8860
