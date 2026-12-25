@@ -85,6 +85,28 @@ def carregar_baixados() -> set[str]:
         return set()
     return set(estado_file.read_text(encoding="utf-8").splitlines())
 
+def obter_ultimo_ts_csv() -> int:
+    """Maior ts_unix do ÚLTIMO csi_parte_*.csv (0 se não houver arquivo/registro válido)."""
+    partes = []
+    for arq in csvs_archives.glob("csi_parte_*.csv"):
+        m = re_parte_csv.match(arq.name)
+        if m:
+            partes.append((int(m.group(1)), arq))
+    if not partes:
+        return 0
+
+    partes.sort(key=lambda x: x[0])
+    _, ultimo_arq = partes[-1]
+
+    maior = 0
+    with ultimo_arq.open("r", encoding="utf-8", newline="") as f:
+        next(f, None)  # cabeçalho
+        for linha in f:
+            ts = linha.partition(",")[0].strip()
+            if ts.isdigit():
+                maior = max(maior, int(ts))
+    return maior
+
 
 def registrar_baixado(chave: str):
     with estado_file.open("a", encoding="utf-8") as f:
@@ -202,9 +224,17 @@ def main():
     baixados = carregar_baixados()
     print(f"Receptor iniciado. Monitorando s3://{bucket}/{prefix}")
     print(f"RAW: {raw_dir} | PROCESSED: {processed_dir} | CSVs: {csvs_archives} | MODELOS: {modelos_dir}")
+    ultimo_ts = obter_ultimo_ts_csv()
+    if ultimo_ts > 0:
+        ultimo_ts_txt = datetime.fromtimestamp(ultimo_ts, tz=tz_fortaleza).strftime("%d/%m/%Y %H:%M:%S")
+    else:
+        ultimo_ts_txt = "nenhum registro nos CSVs"
+    print(f"maior ts_unix nos CSVs: {ultimo_ts} ({ultimo_ts_txt}) | {len(baixados)} itens em baixados.txt")
+
 
     while True:
         novos = 0
+        pulados = 0
         try:
             paginator = s3.get_paginator("list_objects_v2")
             for page in paginator.paginate(Bucket=bucket, Prefix=prefix):
@@ -214,6 +244,10 @@ def main():
                         continue
 
                     nome = Path(chave).name
+                    ts_str = extrair_ts_unix(nome)
+                    if ts_str and ultimo_ts > 0 and int(ts_str) <= ultimo_ts:
+                        pulados += 1
+                        continue
                     destino_raw = raw_dir / nome
                     print(f"[NOVO] {nome} ({formatar_hora_arquivo(nome)}) | {obj['Size']} bytes")
 
@@ -221,6 +255,8 @@ def main():
                     s3.download_file(bucket, chave, str(destino_raw))
                     registrar_baixado(chave)
                     baixados.add(chave)
+                    if ts_str:
+                        ultimo_ts = max(ultimo_ts, int(ts_str))
                     novos += 1
 
                     # 2. Processa e, se der certo, move para data/processed/
@@ -233,7 +269,8 @@ def main():
                 sys.exit(1)
 
         if uma_vez:
-            print(f"Finalizado: {novos} arquivo(s) novo(s) baixado(s) e convertido(s).")
+            print(f"Finalizado: {novos} arquivo(s) novo(s) baixado(s) e convertido(s) | "
+                  f"{pulados} arquivo(s) antigo(s) pulado(s).")
             return
 
         time.sleep(poll_interval)

@@ -9,12 +9,19 @@ on:
 permissions:
   contents: write
 
+env:
+  DVC_NO_ANALYTICS: "true"
+  HF_CSV_URI: hf://buckets/Adomo74/csi-coleta/datasets
+
 jobs:
   treinar-e-publicar:
     runs-on: ubuntu-latest
+    # O projeto DVC (dvc.yaml, params.yaml, .dvc, requirements.txt, scripts/) vive em python/.
     defaults:
       run:
         working-directory: python
+    env:
+      HF_TOKEN: ${{ secrets.HF_TOKEN }}
 
     steps:
       - name: Verificar se hoje é o último dia do mês
@@ -49,9 +56,11 @@ jobs:
         if: steps.check_date.outputs.executar == 'true'
         run: |
           pip install --upgrade pip
-          pip install -r requirements.txt "dvc[s3]" huggingface_hub
+          pip install -r requirements.txt
+          # plugin S3 do DVC e CLI do HF (não faz nada se já estiverem no pip freeze)
+          pip install dvc-s3 huggingface_hub boto3
 
-      - name: Configurar credenciais do DVC remote (apenas local)
+      - name: Configurar credenciais do DVC remote hf-bucket (apenas local)
         if: steps.check_date.outputs.executar == 'true'
         env:
           S3_ACCESS_KEY: ${{ secrets.S3_ACCESS_KEY }}
@@ -60,9 +69,12 @@ jobs:
           dvc remote modify --local hf-bucket access_key_id "$S3_ACCESS_KEY"
           dvc remote modify --local hf-bucket secret_access_key "$S3_SECRET_KEY"
 
-      - name: Puxar dados do DVC (cache/remoto)
+      - name: Restaurar os CSVs já convertidos (para o receptor baixar só os .bin novos)
         if: steps.check_date.outputs.executar == 'true'
-        run: dvc pull
+        run: |
+          mkdir -p data/csvs_archives
+          hf sync "$HF_CSV_URI" data/csvs_archives --exclude "features_janelas.csv"
+          ls -lh data/csvs_archives
 
       - name: Puxar novos arquivos .bin do ESP32 no bucket
         if: steps.check_date.outputs.executar == 'true'
@@ -75,18 +87,13 @@ jobs:
           S3_PREFIX: esp32/
         run: python scripts/receptor_arquivos.py --uma-vez
 
-      - name: Executar pipeline completo do zero (extrair, treinar, escolher campeão, exportar .h e publicar no HF)
+      - name: Executar pipeline (extrair, treinar, exportar .h e publicar no HF)
         if: steps.check_date.outputs.executar == 'true'
-        env:
-          HF_TOKEN: ${{ secrets.HF_TOKEN }}
-          S3_ENDPOINT_URL: ${{ secrets.S3_ENDPOINT_URL }}
-          S3_BUCKET: ${{ secrets.S3_BUCKET }}
-          S3_REGION: ${{ secrets.S3_REGION }}
-          S3_ACCESS_KEY: ${{ secrets.S3_ACCESS_KEY }}
-          S3_SECRET_KEY: ${{ secrets.S3_SECRET_KEY }}
-        run: |
-          dvc repro -f
-          dvc push
+        run: dvc repro
+
+      - name: Enviar artefatos ao remote do DVC
+        if: steps.check_date.outputs.executar == 'true'
+        run: dvc push
 
       - name: Salvar atualizações no Git (se houver mudança)
         if: steps.check_date.outputs.executar == 'true'
